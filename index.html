@@ -379,10 +379,12 @@ textarea:focus{border-color:#4aa954}
   <input type="file" id="libPhF" accept="image/*" multiple hidden><input type="file" id="libDirF" webkitdirectory multiple hidden>
   <input id="libQ" type="search" placeholder="🔍 ابحث بالاسم أو الباركود أو العلامة…" autocomplete="off">
   <div class="grid2"><select id="libCat"></select><select id="libBrand"></select></div>
+  <button class="main" id="libReel" style="display:none;width:100%;min-height:50px"></button>
   <div id="libInfo" class="meta"></div>
   <div id="libList"></div>
   <div class="row"><button id="libMore">عرض المزيد</button><button class="main" id="libAddAll">＋ إضافة كل النتائج للقالب</button></div>
   <small>اضغط ＋ لإضافة المنتج إلى القالب الحالي و ✓ لإزالته. الصور تُربط تلقائياً إذا كان اسم ملفها هو الباركود أو مكتوباً في عمود «اسم ملف الصورة».</small>
+  <button id="libMyBr" style="min-height:38px;font-size:13px">🏷️ علامات إضافية</button>
   <button id="libClear" style="background:#3a1c24;min-height:38px;font-size:12px">🗑 مسح المكتبة من هذا الجهاز</button>
 </div></div>
 <div id="mapS" class="modal"><div class="sheet">
@@ -1748,11 +1750,17 @@ const SKIP=/خصم|discount|نسبة|%|cost|كلفة|تكلفة|شراء/i;
 function autoMap(h){
   const m={},used=new Set(),norm=h.map(x=>String(x||'').trim());
   for(const f of ['was','en','photo','show','desc','unit','cat','brand','bc','price','name']){
-    let i=norm.findIndex((x,j)=>x&&!used.has(j)&&RX[f].test(x)&&!(f==='price'&&SKIP.test(x))&&!(f==='name'&&RX.en.test(x)));
+    let i=norm.findIndex((x,j)=>x&&!used.has(j)&&RX[f].test(x)&&!(f==='price'&&SKIP.test(x))&&!(f==='name'&&(RX.en.test(x)||/رمز|كود|code/i.test(x))));
     m[f]=i;if(i>=0)used.add(i)}
   return m;
 }
 function findHeader(rows){let best=0,bs=-1;for(let r=0;r<Math.min(8,rows.length);r++){const m=autoMap(rows[r]);const sc=Object.values(m).filter(i=>i>=0).length;if(sc>bs){bs=sc;best=r}}return best}
+/* ---- brand from product name ---- */
+const BRANDS='الدرة=Al Durra|سيدي هشام=Sidi Hisham|ليتس=Lets|الاحلام=Al Ahlam|اصالة|اولكر=Ulker|نورا=Nora|ديلي|نيو بارك,نيوبارك=New Park|كوفي بريك=Coffee Break|الناصر|الشيف نديم|نكس سيب|مينتوس=Mentos|ميلكا=Milka|بريدو=Predo|برينغلز=Pringles|مولفيكس=Molfix|بامبيرز=Pampers|جونسون=Johnson’s|كرمل=Carmel|مازولا=Mazola|البوادي|برافو=Bravo|بوفالو|مدار|ليو|غدق|ريماس|الحصان|كولومبوس=Columbus|اندومي=Indomie|اندوفود=Indofood|لوتس=Lotus|اوريو=Oreo|كيندر=Kinder|نوتيلا=Nutella|كادبوري=Cadbury|فانتا=Fanta|راني=Rani|بربيكان,باربيكان=Barbican|سبرايت=Sprite|ببسي=Pepsi|كوكاكولا,كوكا كولا=Coca-Cola|نسكافيه=Nescafé|بريستو|ويندميل|الحموي|ارابيكا|مستر براوني=Mr. Brownie|صباح|كليستو|سيلا|سيلباك|فيوري|كانتو|العرجاوي|روبي|جيسي|تروبيكا|فيرتكا|دانيسا=Danisa|بيفرلي|دولامي|الرفادة|السهول|شعلان|سنا|ريداس|رولانا|اوليفا|بانتين=Pantene|اريال=Ariel|فينيش=Finish|كومفورت=Comfort|نيدو=Nido|لواكر=Loacker|امريكانا=Americana|بوك=Puck|كيري=Kiri|باريلا=Barilla|لافيتا'
+  .split('|').map(s=>{const [a,en]=s.split('=');const al=a.split(',');return {name:al[0],al,en:en||''}});
+let MYBRANDS=[];
+function brandOf(name){const n=' '+normAr(name).replace(/[^a-z0-9\u0621-\u064a]+/g,' ').replace(/(\d)([\u0621-\u064a])/g,'$1 $2').replace(/([\u0621-\u064a])(\d)/g,'$1 $2')+' ';
+  let best='',len=0;for(const b of [...MYBRANDS.map(x=>({name:x,al:[x]})),...BRANDS])for(const a of b.al){const k=normAr(a);if(k.length>len&&n.includes(' '+k+' ')){best=b.name;len=k.length}}return best}
 const cleanBc=v=>{let s=String(v??'').trim().replace(/\s+/g,'');if(/^\d+\.0+$/.test(s))s=s.replace(/\.0+$/,'');if(/^\d+(\.\d+)?e\+\d+$/i.test(s)){try{s=BigInt(Math.round(Number(s))).toString()}catch(e){}}return s};
 let pending=null;
 async function openImport(file){
@@ -1773,7 +1781,7 @@ function rowToItem(r,m){
   const g=k=>m[k]>=0?String(r[m[k]]??'').trim():'';
   let bc=cleanBc(g('bc'));const name=g('name');
   if(bc&&!/\d/.test(bc))return null;if(!bc&&!name)return null;if(!bc)bc='n-'+name.replace(/\s+/g,'-').slice(0,40);
-  return {bc,name,en:g('en'),price:num(g('price')),was:num(g('was')),unit:g('unit'),cat:g('cat'),brand:g('brand'),desc:g('desc').split(/\s*[|\n]\s*/).filter(Boolean).join('\n'),photo:g('photo'),hide:/^(لا|no|n|0|false|x)$/i.test(g('show'))};
+  return {bc,name,en:g('en'),price:num(g('price')),was:num(g('was')),unit:g('unit'),cat:g('cat'),brand:g('brand')||brandOf(name),desc:g('desc').split(/\s*[|\n]\s*/).filter(Boolean).join('\n'),photo:g('photo'),hide:/^(لا|no|n|0|false|x)$/i.test(g('show'))};
 }
 function mapPrev(){const {rows,hr,map}=pending;const its=rows.slice(hr+1).map(r=>rowToItem(r,map)).filter(Boolean);
   $('mapPrev').innerHTML=`<div class="meta" style="margin:6px 0"><span>معاينة (${its.length} منتج صالح)</span></div>`+its.slice(0,3).map(i=>`<div class="lrow"><div class="li"><b>${esc(i.name||'—')}</b><small dir="ltr">${esc(i.bc)} • ${i.price?fmtN(i.price):'—'}${i.was?' (was '+fmtN(i.was)+')':''}${i.brand?' • '+esc(i.brand):''}</small></div></div>`).join('');
@@ -1815,7 +1823,7 @@ function libFilters(){
   const c=$('libCat').value,b=$('libBrand').value;
   $('libCat').innerHTML='<option value="">كل التصنيفات</option>'+cats.map(x=>`<option>${esc(x)}</option>`).join('');$('libCat').value=cats.includes(c)?c:'';
   $('libBrand').innerHTML='<option value="">كل العلامات</option>'+brs.map(x=>`<option>${esc(x)}</option>`).join('');$('libBrand').value=brs.includes(b)?b:'';
-  $('libCat').style.display=cats.length?'':'none';$('libBrand').style.display=brs.length?'':'none';
+  $('libCat').style.display=cats.length?'':'none';$('libBrand').style.display=brs.length?'':'none';reelBtn();
 }
 function libSearch(){
   const q=normAr($('libQ').value).split(/\s+/).filter(Boolean),c=$('libCat').value,b=$('libBrand').value;
@@ -1851,10 +1859,26 @@ function toggleLib(it){
 }
 function openLib(){$('libS').classList.add('on');libShown=60;libFilters();libRender();if(!mq.matches)setTimeout(()=>$('libQ').focus(),50)}
 $('bLib').onclick=openLib;
+let brPage={b:'',n:0};
+function reelBtn(){const b=$('libBrand').value;$('libReel').style.display=b?'':'none';if(b)$('libReel').textContent='🎬 اعمل ريل «'+b+'»'}
+$('libReel').onclick=async()=>{const br=$('libBrand').value,btn=$('libReel'),c=$('libCat').value;if(!br)return;btn.disabled=true;btn.textContent='⏳ أجمع الصور…';
+  const seen=new Set(),have=[];for(const it of LIB){if(it.brand!==br||(c&&it.cat!==c)||seen.has(it.name))continue;if(await libSrc({bc:it.bc,photo:it.photo})){seen.add(it.name);have.push(it)}}
+  btn.disabled=false;reelBtn();
+  if(!have.length){status.textContent=$('libInfo').textContent='⚠️ لا توجد صور لمنتجات «'+br+'» بعد. اربط الصور أولاً.';return}
+  const per=LIM.brand,pages=Math.ceil(have.length/per),key=br+'|'+c;brPage={b:key,n:brPage.b===key?(brPage.n+1)%pages:0};
+  const part=have.slice(brPage.n*per,brPage.n*per+per);
+  S.tpl='brand';S.sel.brand=part.map(it=>libProduct(it).id);
+  if(S.brand.name!==br){S.brand.name=br;S.brand.en=(BRANDS.find(x=>x.name===br)||{}).en||'BRAND NAME';if(S.brand.logo){S.brand.logo=null;S.brand.v=(S.brand.v||0)+1;loadBrandLogo()}}
+  S.tx.brand.price=part.every(it=>it.price>0&&!it.hide);
+  bindFields();applyTpl();renderPlist();saveSoon();$('libS').classList.remove('on');now=0;setPlaying(true);
+  status.textContent=`🎬 ريل «${br}»: ${part.length} من ${have.length} منتج${pages>1?` — الجزء ${brPage.n+1} من ${pages}. اضغط الزر مرة ثانية للجزء التالي.`:''}`};
+$('libMyBr').onclick=async()=>{const v=prompt('أسماء العلامات الإضافية، مفصولة بفاصلة:',MYBRANDS.join('، '));if(v==null)return;
+  const old=MYBRANDS;MYBRANDS=v.split(/[,،\n]/).map(s=>s.trim()).filter(Boolean);await idbSet('myBrands',MYBRANDS);
+  LIB.forEach(i=>{if(!i.brand||old.includes(i.brand)||MYBRANDS.some(m=>brandOf(i.name)===m))i.brand=brandOf(i.name)});await idbSet('lib',JSON.stringify(LIB));libFilters();libRender()};
 $('libX').onclick=()=>{$('libS').classList.remove('on');if(selP(S.tpl).length)previewFor('intro')};
 $('libS').addEventListener('click',e=>{if(e.target.id==='libS')$('libX').click()});
 let libT=0;$('libQ').oninput=()=>{clearTimeout(libT);libT=setTimeout(()=>{libShown=60;libRender()},180)};
-$('libCat').onchange=$('libBrand').onchange=()=>{libShown=60;libRender()};
+$('libCat').onchange=$('libBrand').onchange=()=>{libShown=60;reelBtn();libRender()};
 $('libMore').onclick=()=>{libShown+=60;libRender()};
 $('libAddAll').onclick=()=>{let n=0;for(const it of libRes){if(selP(S.tpl).length>=LIM[S.tpl])break;const p=libProduct(it),s=S.sel[S.tpl]||(S.sel[S.tpl]=[]);if(!s.includes(p.id)){s.push(p.id);n++}}
   if((S.tpl==='brand'||S.tpl==='bboard')&&$('libBrand').value&&S.brand.name==='اسم العلامة التجارية'){S.brand.name=S.brand.en=$('libBrand').value;bindFields()}
@@ -1882,7 +1906,7 @@ async function repoSync(manual){
   if(manual)status.textContent='لم أجد products.xlsx أو products.csv في المستودع.';
 }
 async function libBoot(){
-  try{const s=await idbGet('lib');if(s){LIB=JSON.parse(s);LIB.forEach(i=>LIBM.set(i.bc,i))}libMeta=await idbGet('libMeta');PHK=new Set(await pKeys())}catch(e){}
+  try{MYBRANDS=await idbGet('myBrands')||[];const s=await idbGet('lib');if(s){LIB=JSON.parse(s);LIB.forEach(i=>LIBM.set(i.bc,i))}libMeta=await idbGet('libMeta');PHK=new Set(await pKeys())}catch(e){}
   repoSync(false);
 }
 
